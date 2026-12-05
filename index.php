@@ -43,6 +43,9 @@ $addons = $conn->query("SELECT * FROM addons ORDER BY id")->fetch_all(MYSQLI_ASS
   #menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:30px 18px; }
   .item { text-align:center; cursor:pointer; }
   .circle { width:130px; height:130px; margin:0 auto 12px; border-radius:50%; background:radial-gradient(circle at 30% 25%, #fff 0%, var(--peach) 55%, #e8c3a0 100%); display:flex; align-items:center; justify-content:center; font-size:58px; transition:.2s; box-shadow:0 4px 10px rgba(74,37,17,.15); }
+  .item.soldout { cursor:not-allowed; opacity:.5; }
+  .item.soldout:hover .circle { transform:none; box-shadow:none; }
+  .item .soldtag { display:inline-block; margin-top:4px; background:#eee; color:#777; font-size:11px; font-weight:700; padding:2px 10px; border-radius:20px; }
   .item:hover .circle { transform:scale(1.07); box-shadow:0 8px 18px rgba(74,37,17,.25); }
   .item h3 { margin:0; font-size:15px; font-weight:600; line-height:1.3; }
   .item .price { display:block; margin-top:4px; color:var(--mid); font-weight:700; font-size:14px; }
@@ -131,10 +134,12 @@ $addons = $conn->query("SELECT * FROM addons ORDER BY id")->fetch_all(MYSQLI_ASS
     <p class="sub" data-i18n="hint">Tap an item to customize it and add it to your cart.</p>
     <div id="menu">
       <?php foreach ($prods as $p): ?>
-        <div class="item" data-cat="<?= $p['category_id'] ?>" onclick="openModal(<?= $p['id'] ?>)">
+        <?php $sold = isset($p['available']) && !(int)$p['available']; ?>
+        <div class="item<?= $sold ? ' soldout' : '' ?>" data-cat="<?= $p['category_id'] ?>"<?= $sold ? '' : ' onclick="openModal(' . (int)$p['id'] . ')"' ?>>
           <div class="circle" data-icon="<?= $p['id'] ?>"></div>
           <h3><?= htmlspecialchars($p['name']) ?></h3>
           <span class="price">₱<?= number_format($p['price'], 2) ?></span>
+          <?php if ($sold): ?><span class="soldtag">Sold out</span><?php endif; ?>
           <?php if (!empty($p['description'])): ?>
             <span class="desc" data-desc="<?= htmlspecialchars($p['description']) ?>"><?= htmlspecialchars($p['description']) ?></span>
           <?php endif; ?>

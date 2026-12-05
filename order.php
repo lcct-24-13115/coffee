@@ -2,48 +2,89 @@
 include 'db.php';
 header('Content-Type: application/json');
 
-$data = json_decode(file_get_contents('php://input'), true);
+/** Errors that are safe to show to the customer. Anything else is logged and hidden. */
+class OrderError extends Exception {}
 
-if (!$data || empty($data['items']) || trim($data['customer_name'] ?? '') === '') {
-    http_response_code(400);
-    echo json_encode(['ok' => false, 'error' => 'Incomplete order details.']);
+function fail(int $code, string $msg): void {
+    http_response_code($code);
+    echo json_encode(['ok' => false, 'error' => $msg]);
     exit;
 }
 
-$prodMap = [];
-foreach ($conn->query("SELECT id, price FROM products") as $r) $prodMap[$r['id']] = $r['price'];
-$addonMap = [];
-foreach ($conn->query("SELECT id, name, price FROM addons") as $r) $addonMap[$r['id']] = $r;
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail(405, 'Invalid request.');
 
-$conn->begin_transaction();
+$data = json_decode(file_get_contents('php://input'), true);
+$name = is_array($data) ? trim((string)($data['customer_name'] ?? '')) : '';
+
+if (!is_array($data) || empty($data['items']) || !is_array($data['items']) || $name === '') {
+    fail(400, 'Incomplete order details.');
+}
+if (count($data['items']) > 50) fail(400, 'Too many items in one order.');
+
 try {
+    // Prices, options and availability always come from the DB, never from the browser.
+    $prodMap = [];
+    $res = $conn->query(
+        "SELECT p.id, p.name, p.price, p.options, p.available, c.has_addons
+         FROM products p JOIN categories c ON c.id = p.category_id"
+    );
+    while ($r = $res->fetch_assoc()) $prodMap[(int)$r['id']] = $r;
+
+    $addonMap = [];
+    $res = $conn->query("SELECT id, name, price FROM addons");
+    while ($r = $res->fetch_assoc()) $addonMap[(int)$r['id']] = $r;
+
     $lines = [];
-    $total = 0;
+    $total = 0.0;
 
     foreach ($data['items'] as $it) {
-        $pid = (int)$it['product_id'];
-        $qty = max(1, (int)$it['quantity']);
-        if (!isset($prodMap[$pid])) throw new Exception('An item in your order is not on the menu.');
+        if (!is_array($it)) throw new OrderError('Invalid item in your order.');
 
-        $unit = (float)$prodMap[$pid];
+        $pid = (int)($it['product_id'] ?? 0);
+        $qty = min(20, max(1, (int)($it['quantity'] ?? 1)));
+
+        if (!isset($prodMap[$pid])) throw new OrderError('An item in your order is not on the menu.');
+        $p = $prodMap[$pid];
+        if (!(int)$p['available']) throw new OrderError($p['name'] . ' is sold out right now.');
+
+        // Flavor / option must be one of the choices defined for that product.
+        $option = '';
+        if (!empty($p['options'])) {
+            $choices = explode(',', $p['options']);
+            $option  = trim((string)($it['option'] ?? ''));
+            if (!in_array($option, $choices, true)) $option = $choices[0];
+        }
+
+        // Add-ons only for categories that allow them.
+        $unit = (float)$p['price'];
         $addonNames = [];
-        foreach (($it['addon_ids'] ?? []) as $aid) {
-            if (isset($addonMap[$aid])) {
-                $unit += (float)$addonMap[$aid]['price'];
-                $addonNames[] = $addonMap[$aid]['name'];
+        if ((int)$p['has_addons'] && is_array($it['addon_ids'] ?? null)) {
+            foreach (array_unique(array_map('intval', $it['addon_ids'])) as $aid) {
+                if (isset($addonMap[$aid])) {
+                    $unit += (float)$addonMap[$aid]['price'];
+                    $addonNames[] = $addonMap[$aid]['name'];
+                }
             }
         }
+
         $total += $unit * $qty;
-        $lines[] = [$pid, $qty, $unit, implode(', ', $addonNames), substr(trim($it['option'] ?? ''), 0, 100)];
+        $lines[] = [$pid, $qty, $unit, implode(', ', $addonNames), $option];
     }
 
-    $name = substr(trim($data['customer_name']), 0, 100);
+    $total = round($total, 2);
+    $cust  = mb_substr($name, 0, 100);
+
+    $conn->begin_transaction();
+
     $stmt = $conn->prepare("INSERT INTO orders (customer_name, total) VALUES (?, ?)");
-    $stmt->bind_param("sd", $name, $total);
+    $stmt->bind_param("sd", $cust, $total);
     $stmt->execute();
     $order_id = $conn->insert_id;
 
-    $stmt = $conn->prepare("INSERT INTO order_items (order_id, product_id, quantity, unit_price, addons, option_choice) VALUES (?, ?, ?, ?, ?, ?)");
+    $stmt = $conn->prepare(
+        "INSERT INTO order_items (order_id, product_id, quantity, unit_price, addons, option_choice)
+         VALUES (?, ?, ?, ?, ?, ?)"
+    );
     foreach ($lines as [$pid, $qty, $unit, $addonStr, $opt]) {
         $stmt->bind_param("iiidss", $order_id, $pid, $qty, $unit, $addonStr, $opt);
         $stmt->execute();
@@ -51,8 +92,11 @@ try {
 
     $conn->commit();
     echo json_encode(['ok' => true, 'order_id' => $order_id, 'total' => $total]);
-} catch (Exception $e) {
-    $conn->rollback();
-    http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+
+} catch (OrderError $e) {
+    fail(400, $e->getMessage());
+} catch (Throwable $e) {
+    try { $conn->rollback(); } catch (Throwable $ignored) {}
+    error_log('order.php: ' . $e->getMessage());
+    fail(500, 'Something went wrong. Please try again.');
 }

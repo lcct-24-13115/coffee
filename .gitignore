@@ -1,0 +1,11 @@
+# Real database credentials stay on your machine/server
+db.php
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
