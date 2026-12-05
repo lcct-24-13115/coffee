@@ -21,6 +21,18 @@ if (!is_array($data) || empty($data['items']) || !is_array($data['items']) || $n
 }
 if (count($data['items']) > 50) fail(400, 'Too many items in one order.');
 
+// Dine-in needs a table number, pickup needs a phone number.
+$type  = ($data['order_type'] ?? '') === 'pickup' ? 'pickup' : 'dine_in';
+$table = mb_substr(trim((string)($data['table_no'] ?? '')), 0, 10);
+$phone = mb_substr(trim((string)($data['phone'] ?? '')), 0, 20);
+if ($type === 'dine_in') {
+    if ($table === '') fail(400, 'Please enter your table number.');
+    $phone = '';
+} else {
+    if (!preg_match('/^[0-9+\-\s()]{7,20}$/', $phone)) fail(400, 'Please enter a valid phone number.');
+    $table = '';
+}
+
 try {
     // Prices, options and availability always come from the DB, never from the browser.
     $prodMap = [];
@@ -76,8 +88,12 @@ try {
 
     $conn->begin_transaction();
 
-    $stmt = $conn->prepare("INSERT INTO orders (customer_name, total) VALUES (?, ?)");
-    $stmt->bind_param("sd", $cust, $total);
+    $token = bin2hex(random_bytes(8)); // secret for the customer's tracking link
+    $stmt = $conn->prepare(
+        "INSERT INTO orders (customer_name, total, order_type, table_no, phone, track_token)
+         VALUES (?, ?, ?, ?, ?, ?)"
+    );
+    $stmt->bind_param("sdssss", $cust, $total, $type, $table, $phone, $token);
     $stmt->execute();
     $order_id = $conn->insert_id;
 
@@ -91,7 +107,7 @@ try {
     }
 
     $conn->commit();
-    echo json_encode(['ok' => true, 'order_id' => $order_id, 'total' => $total]);
+    echo json_encode(['ok' => true, 'order_id' => $order_id, 'total' => $total, 'token' => $token]);
 
 } catch (OrderError $e) {
     fail(400, $e->getMessage());

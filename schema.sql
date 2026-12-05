@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS orders (
   customer_name VARCHAR(100) NOT NULL,
   total DECIMAL(10,2) NOT NULL,
   status ENUM('pending','preparing','ready','done','cancelled') NOT NULL DEFAULT 'pending',
+  order_type ENUM('dine_in','pickup') NOT NULL DEFAULT 'pickup',
+  table_no VARCHAR(10) NULL,
+  phone VARCHAR(20) NULL,
+  track_token CHAR(16) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_orders_status (status)
 );

@@ -179,7 +179,13 @@ $addons = $conn->query("SELECT * FROM addons ORDER BY id")->fetch_all(MYSQLI_ASS
     <div id="cart_items"></div>
     <div class="d-foot">
       <div class="total"><span data-i18n="total">Total</span><span id="cart_total">₱0.00</span></div>
-      <input type="text" id="customer_name" data-i18n-ph="namePh" placeholder="Your name">
+      <div class="chips" style="margin-bottom:10px">
+        <button type="button" id="ot_dine" class="chip sel" onclick="setType('dine_in')" data-i18n="dineIn">Dine-in</button>
+        <button type="button" id="ot_pick" class="chip" onclick="setType('pickup')" data-i18n="pickup">Pickup</button>
+      </div>
+      <input type="text" id="customer_name" data-i18n-ph="namePh" placeholder="Your name" maxlength="100">
+      <input type="text" id="table_no" data-i18n-ph="tablePh" placeholder="Table number" maxlength="10" style="margin-top:8px">
+      <input type="tel" id="phone" data-i18n-ph="phonePh" placeholder="Phone number" maxlength="20" style="margin-top:8px;display:none">
       <button class="btn" onclick="checkout()" data-i18n="placeOrder">Place Order</button>
     </div>
   </div>
@@ -203,6 +209,7 @@ const I18N = {
     namePh:'Your name', placeOrder:'Place Order', free:'Free', pcs:'pcs',
     errEmpty:'Your cart is empty.', errName:'Please enter your name.',
     thanks:'Thank you, {name}! Order #{id} has been placed. Total: {total}',
+    dineIn:'Dine-in', pickup:'Pickup', tablePh:'Table number', phonePh:'Phone number (e.g. 09171234567)', errTable:'Please enter your table number.', errPhone:'Please enter a valid phone number.',
     error:'Something went wrong: ' }, cat:{}, addon:{}, desc:{} },
 
   fil: { ui: {
@@ -215,6 +222,7 @@ const I18N = {
     namePh:'Pangalan mo', placeOrder:'I-place ang Order', free:'Libre', pcs:' pcs',
     errEmpty:'Walang laman ang cart mo.', errName:'Pakilagay ang pangalan mo.',
     thanks:'Salamat, {name}! Na-place na ang Order #{id}. Kabuuan: {total}',
+    dineIn:'Kakain dito', pickup:'Pickup', tablePh:'Numero ng mesa', phonePh:'Phone number (hal. 09171234567)', errTable:'Pakilagay ang numero ng mesa.', errPhone:'Pakilagay ang tamang phone number.',
     error:'May naganap na error: ' },
     cat:{ 'Espresso Based':'Espresso-Based', 'Milk Based':'Milk-Based', 'Fruit Tea w/ Jelly':'Fruit Tea na may Jelly', 'Snacks':'Meryenda' },
     addon:{ 'Cinnamon':'Kanela', 'Sub Oatmilk (Oatside)':'Palit Oat Milk (Oatside)' },
@@ -234,6 +242,7 @@ const I18N = {
     namePh:'Tu nombre', placeOrder:'Realizar pedido', free:'Gratis', pcs:' pzs',
     errEmpty:'Tu carrito está vacío.', errName:'Por favor, ingresa tu nombre.',
     thanks:'¡Gracias, {name}! Pedido n.º {id} realizado. Total: {total}',
+    dineIn:'Para comer aquí', pickup:'Para recoger', tablePh:'Número de mesa', phonePh:'Teléfono', errTable:'Ingresa tu número de mesa.', errPhone:'Ingresa un teléfono válido.',
     error:'Ocurrió un error: ' },
     cat:{ 'Espresso Based':'Base de espresso', 'Milk Based':'Base de leche', 'Fruit Tea w/ Jelly':'Té de frutas con gelatina', 'Snacks':'Bocadillos', 'Fruit Soda':'Soda de frutas' },
     addon:{ 'Cinnamon':'Canela', 'Rainbow Jelly':'Gelatina arcoíris', 'Oreo Crumbs':'Migas de Oreo', 'Syrup/Sauce':'Sirope/Salsa', 'Espresso Shot':'Shot de espresso', 'Sub Oatmilk (Oatside)':'Cambiar a leche de avena (Oatside)' },
@@ -253,6 +262,7 @@ const I18N = {
     namePh:'이름', placeOrder:'주문하기', free:'무료', pcs:'개',
     errEmpty:'장바구니가 비어 있습니다.', errName:'이름을 입력해 주세요.',
     thanks:'{name}님, 감사합니다! 주문 #{id}이(가) 접수되었습니다. 합계: {total}',
+    dineIn:'매장 식사', pickup:'포장', tablePh:'테이블 번호', phonePh:'전화번호', errTable:'테이블 번호를 입력해 주세요.', errPhone:'올바른 전화번호를 입력해 주세요.',
     error:'오류가 발생했습니다: ' },
     cat:{ 'Espresso Based':'에스프레소', 'Milk Based':'밀크 베이스', 'Matcha':'말차', 'Fruit Tea w/ Jelly':'과일 티 & 젤리', 'Snacks':'스낵', 'Fruit Soda':'과일 소다' },
     addon:{ 'Cinnamon':'계피', 'Rainbow Jelly':'레인보우 젤리', 'Oreo Crumbs':'오레오 크럼블', 'Syrup/Sauce':'시럽/소스', 'Espresso Shot':'에스프레소 샷', 'Sub Oatmilk (Oatside)':'오트밀크 변경 (Oatside)' },
@@ -272,6 +282,7 @@ const I18N = {
     namePh:'お名前', placeOrder:'注文する', free:'無料', pcs:'個',
     errEmpty:'カートが空です。', errName:'お名前を入力してください。',
     thanks:'{name}様、ありがとうございます！注文番号 #{id} を受け付けました。合計：{total}',
+    dineIn:'店内', pickup:'お持ち帰り', tablePh:'テーブル番号', phonePh:'電話番号', errTable:'テーブル番号を入力してください。', errPhone:'正しい電話番号を入力してください。',
     error:'エラーが発生しました：' },
     cat:{ 'Espresso Based':'エスプレッソ系', 'Milk Based':'ミルク系', 'Matcha':'抹茶', 'Fruit Tea w/ Jelly':'フルーツティー（ゼリー入り）', 'Snacks':'スナック', 'Fruit Soda':'フルーツソーダ' },
     addon:{ 'Cinnamon':'シナモン', 'Rainbow Jelly':'レインボーゼリー', 'Oreo Crumbs':'オレオクランブル', 'Syrup/Sauce':'シロップ／ソース', 'Espresso Shot':'エスプレッソショット', 'Sub Oatmilk (Oatside)':'オーツミルクに変更（Oatside）' },
@@ -291,6 +302,7 @@ const I18N = {
     namePh:'您的姓名', placeOrder:'提交订单', free:'免费', pcs:'个',
     errEmpty:'购物车是空的。', errName:'请输入您的姓名。',
     thanks:'谢谢，{name}！订单 #{id} 已提交。合计：{total}',
+    dineIn:'堂食', pickup:'自取', tablePh:'桌号', phonePh:'手机号码', errTable:'请输入桌号。', errPhone:'请输入有效的手机号码。',
     error:'发生错误：' },
     cat:{ 'Espresso Based':'浓缩咖啡类', 'Milk Based':'牛奶类', 'Matcha':'抹茶', 'Fruit Tea w/ Jelly':'水果茶（含果冻）', 'Snacks':'小食', 'Fruit Soda':'水果苏打' },
     addon:{ 'Cinnamon':'肉桂', 'Rainbow Jelly':'彩虹果冻', 'Oreo Crumbs':'奥利奥碎', 'Syrup/Sauce':'糖浆/酱料', 'Espresso Shot':'浓缩咖啡加份', 'Sub Oatmilk (Oatside)':'换燕麦奶（Oatside）' },
@@ -449,24 +461,41 @@ function renderCart() {
     </div>`).join('');
 }
 
+let orderType = 'dine_in';
+function setType(t) {
+  orderType = t;
+  $('ot_dine').classList.toggle('sel', t === 'dine_in');
+  $('ot_pick').classList.toggle('sel', t === 'pickup');
+  $('table_no').style.display = (t === 'dine_in') ? '' : 'none';
+  $('phone').style.display    = (t === 'pickup')  ? '' : 'none';
+}
+
 async function checkout() {
-  const name = $('customer_name').value.trim();
+  const name  = $('customer_name').value.trim();
+  const table = $('table_no').value.trim();
+  const phone = $('phone').value.trim();
   if (!cart.length) return alert(T('errEmpty'));
   if (!name) return alert(T('errName'));
+  if (orderType === 'dine_in' && !table) return alert(T('errTable'));
+  if (orderType === 'pickup' && !/^[0-9+\-\s()]{7,20}$/.test(phone)) return alert(T('errPhone'));
   try {
     const res = await fetch('order.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         customer_name: name,
+        order_type: orderType,
+        table_no: orderType === 'dine_in' ? table : '',
+        phone: orderType === 'pickup' ? phone : '',
         items: cart.map(it => ({ product_id: it.product_id, option: it.option, addon_ids: it.addon_ids, quantity: it.quantity }))
       })
     });
     const data = await res.json();
     if (data.ok) {
       alert(fmt(T('thanks'), { name: name, id: data.order_id, total: peso(data.total) }));
-      cart = []; $('customer_name').value = '';
+      cart = []; $('customer_name').value = ''; $('table_no').value = ''; $('phone').value = '';
       renderCart(); closeDrawer();
+      location.href = 'track.php?id=' + data.order_id + '&k=' + encodeURIComponent(data.token);
     } else {
       alert(T('error') + data.error);
     }

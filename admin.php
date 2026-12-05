@@ -134,6 +134,7 @@ if ($view === 'orders') {
         "SELECT COUNT(*) c, COALESCE(SUM(total),0) t FROM orders
          WHERE DATE(created_at) = CURDATE() AND status <> 'cancelled'"
     )->fetch_assoc();
+    $maxId = (int)$conn->query("SELECT COALESCE(MAX(id),0) FROM orders")->fetch_row()[0];
     $waiting = (int)$conn->query("SELECT COUNT(*) FROM orders WHERE status IN ('pending','preparing','ready')")->fetch_row()[0];
 } else {
     $cats  = $conn->query("SELECT * FROM categories ORDER BY sort_order")->fetch_all(MYSQLI_ASSOC);
@@ -180,8 +181,48 @@ $next = ['pending' => ['preparing', 'Start preparing'], 'preparing' => ['ready',
   .row.off{opacity:.6}
   .on-btn{background:#d6f5de;color:#1b6e2d}.off-btn{background:#eee;color:#666}
 </style>
-<?php if ($view === 'orders' && $f === 'active'): ?>
-<script>setTimeout(() => location.reload(), 30000);</script>
+<?php if ($view === 'orders'): ?>
+<script>
+/* Live updates every 10s (no full reload) + a beep when a NEW order arrives. */
+let soundOn = false, ctx = null;
+function beep() {
+  if (!soundOn || !ctx) return;
+  [0, 0.28].forEach(t => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.25, ctx.currentTime + t);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.22);
+    o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.24);
+  });
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  if (soundOn) { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); beep(); }
+  document.getElementById('snd').textContent = soundOn ? '🔔 Sound on' : '🔕 Sound off';
+}
+function setTitle() {
+  const el = document.getElementById('live');
+  const n = el ? el.dataset.waiting : 0;
+  document.title = (n > 0 ? '(' + n + ') ' : '') + 'Admin | kapeh.anne';
+}
+async function refreshLive() {
+  try {
+    const res  = await fetch(location.href, { credentials: 'same-origin' });
+    const html = await res.text();
+    const doc  = new DOMParser().parseFromString(html, 'text/html');
+    const next = doc.getElementById('live');
+    const cur  = document.getElementById('live');
+    if (!next || !cur) return;                       // e.g. session expired -> leave page as is
+    if (parseInt(next.dataset.max) > parseInt(cur.dataset.max)) beep();
+    cur.innerHTML = next.innerHTML;
+    cur.dataset.max = next.dataset.max;
+    cur.dataset.waiting = next.dataset.waiting;
+    setTitle();
+  } catch (e) { /* offline: try again next time */ }
+}
+setInterval(refreshLive, 10000);
+window.addEventListener('DOMContentLoaded', setTitle);
+</script>
 <?php endif; ?>
 </head><body>
 <header>
@@ -190,12 +231,14 @@ $next = ['pending' => ['preparing', 'Start preparing'], 'preparing' => ['ready',
     <a href="<?= $self ?>" class="<?= $view === 'orders' ? 'on' : '' ?>">Orders</a>
     <a href="<?= $self ?>?view=menu" class="<?= $view === 'menu' ? 'on' : '' ?>">Menu availability</a>
     <a href="index.php" target="_blank">View shop</a>
+    <?php if ($view === 'orders'): ?><a href="#" id="snd" onclick="toggleSound();return false">🔕 Sound off</a><?php endif; ?>
     <a href="<?= $self ?>?logout=1">Log out</a>
   </nav>
 </header>
 <main>
 
 <?php if ($view === 'orders'): ?>
+<div id="live" data-max="<?= $maxId ?>" data-waiting="<?= $waiting ?>">
   <div class="stats">
     <div class="stat"><small>Waiting / in progress</small><b><?= $waiting ?></b></div>
     <div class="stat"><small>Orders today</small><b><?= (int)$today['c'] ?></b></div>
@@ -216,6 +259,11 @@ $next = ['pending' => ['preparing', 'Start preparing'], 'preparing' => ['ready',
       <div class="card">
         <div class="top"><b>#<?= (int)$o['id'] ?></b><span class="time"><?= h(date('M j, g:i A', strtotime($o['created_at']))) ?></span></div>
         <div class="cust"><?= h($o['customer_name']) ?></div>
+        <div class="time" style="margin:-4px 0 8px;font-size:13px">
+          <?= ($o['order_type'] ?? 'pickup') === 'dine_in'
+                ? '🪑 Table ' . h($o['table_no'])
+                : '🛍️ Pickup' . (($o['phone'] ?? '') !== '' ? ' · ' . h($o['phone']) : '') ?>
+        </div>
         <ul>
           <?php foreach ($itemsByOrder[$o['id']] ?? [] as $it): ?>
             <li><?= (int)$it['quantity'] ?>× <?= h($it['name']) ?>
@@ -246,6 +294,7 @@ $next = ['pending' => ['preparing', 'Start preparing'], 'preparing' => ['ready',
     <?php endforeach; ?>
   </div>
   <?php endif; ?>
+</div><!-- /#live -->
 
 <?php else: ?>
   <p style="color:#7a6652">Mark items as <b>Sold out</b> when you run out. Customers can't order them until you turn them back on.</p>
